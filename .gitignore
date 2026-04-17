@@ -58,3 +58,9 @@ _build
 **/runs/*
 **/logs/*
 **/recordings/*
+
+# Local scratch files
+19:43:56.txt
+my_learning_journey/
+test_run_gui.sh
+train.sh

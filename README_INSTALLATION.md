@@ -1,94 +1,72 @@
-# ORBIT-Surgical Installation Guide (Reproducible Baseline)
+# ORBIT-Surgical Installation Guide (Isaac Sim 5.1.0 + Isaac Lab v2.3.2)
 
 This is the single canonical installation guide for this repository.
-It is validated against the pinned IsaacLab fork, branch, and commit listed below.
+Validated on the system and versions listed below.
 
 ## 1) Known-Good Version Matrix
 
-Use these exact versions first.
+- OS: Ubuntu 24.04 LTS (also tested on 22.04)
+- NVIDIA Driver: >= 590.48.01
+- GPU: NVIDIA RTX (tested on RTX 5090)
+- Python: 3.11
+- Isaac Sim: 5.1.0.0 (pip install)
+- Isaac Lab: v2.3.2 (official isaac-sim/IsaacLab, tag v2.3.2)
+- ORBIT-Surgical: this repository (migrated to isaaclab namespace)
 
-- OS: Ubuntu 22.04
-- NVIDIA Driver: 590.48.01
-- Python: 3.10
-- Isaac Sim: 4.1.0.0
-- Isaac Lab source: forked branch and pinned commit
-- ORBIT-Surgical: this repository branch
+Isaac Lab source:
 
-Pinned Isaac Lab source for this setup:
-
-- Fork: https://github.com/esla/IsaacLab
-- Branch: orbit-surgical-compat-v1.0.0
-- Commit: 38ace35f7e5e1e70b2ce5e36306e0298ff123d2d
-
-Why this pin is mandatory:
-
-- It includes compatibility changes required by ORBIT-Surgical scripts.
-- Without it, device/device_id API mismatches may return.
+- Repository: https://github.com/isaac-sim/IsaacLab.git
+- Tag: v2.3.2
 
 ## 1.1) Single-Session Bootstrap (Copy-Paste)
 
-This block is for a fresh Ubuntu machine where you already cloned this ORBIT-Surgical branch.
-
-Assumptions:
-
-- You run it from the ORBIT-Surgical repo root.
-- You want conda env name orbitsurgical.
-- You will use the pinned Isaac Lab fork/branch/commit from section 1.
+For a fresh machine with conda installed. Run from the ORBIT-Surgical repo root.
 
 ```bash
 set -euo pipefail
 
-# Run from ORBIT-Surgical repo root
 ORBIT_SURGICAL_PATH="$PWD"
+CONDA_BASE="$(conda info --base)"
+ENV_NAME="env_isaaclab"
 
-# 1) Conda env
-source "$HOME/miniconda3/etc/profile.d/conda.sh"
-conda create -n orbitsurgical python=3.10 -y
-conda activate orbitsurgical
+# 1) Create conda environment
+source "$CONDA_BASE/etc/profile.d/conda.sh"
+conda create -n "$ENV_NAME" python=3.11 -y
+conda activate "$ENV_NAME"
 
-# 2) Isaac Sim + pinned extension caches
-pip install isaacsim==4.1.0.0 --extra-index-url https://pypi.nvidia.com
+# 2) Install Isaac Sim 5.1.0
+pip install isaacsim==5.1.0.0 --extra-index-url https://pypi.nvidia.com
 pip install isaacsim-rl isaacsim-replicator \
-  isaacsim-extscache-physics==4.1.0.0 \
-  isaacsim-extscache-kit==4.1.0.0 \
-  isaacsim-extscache-kit-sdk==4.1.0.0 \
+  isaacsim-extscache-physics==5.1.0.0 \
+  isaacsim-extscache-kit==5.1.0.0 \
+  isaacsim-extscache-kit-sdk==5.1.0.0 \
   --extra-index-url https://pypi.nvidia.com
 
-# 3) Isaac Lab pinned source
+# 3) Clone and install Isaac Lab v2.3.2
 cd "$HOME"
-if [ -d IsaacLab ]; then
-  rm -rf IsaacLab
+if [ ! -d IsaacLab-v2.3.2 ]; then
+  git clone --branch v2.3.2 --depth 1 https://github.com/isaac-sim/IsaacLab.git IsaacLab-v2.3.2
 fi
-git clone -b orbit-surgical-compat-v1.0.0 https://github.com/esla/IsaacLab.git
-cd IsaacLab
-git checkout 38ace35f7e5e1e70b2ce5e36306e0298ff123d2d
-export IsaacLab_PATH="$PWD"
-"$IsaacLab_PATH/isaaclab.sh" --install
+cd IsaacLab-v2.3.2
 
-# 4) Known dependency fixes
-conda activate orbitsurgical
-pip install --upgrade --force-reinstall \
-  torch==2.2.2 torchvision==0.17.2 numpy==1.26.4 pillow==11.3.0
-pip install rsl-rl-lib==2.2.4
-pip install warp-lang==1.12.0
-pip check
+# Install Isaac Lab packages as editable
+pip install -e source/isaaclab
+pip install -e source/isaaclab_assets
+pip install -e source/isaaclab_tasks
+pip install -e source/isaaclab_rl
+pip install -e source/isaaclab_mimic
 
-# 5) ORBIT-Surgical editable installs
+# 4) Install ORBIT-Surgical extensions
 cd "$ORBIT_SURGICAL_PATH"
 pip install toml
 pip install --no-build-isolation -e source/extensions/orbit.surgical.ext
 pip install --no-build-isolation -e source/extensions/orbit.surgical.assets
 pip install --no-build-isolation -e source/extensions/orbit.surgical.tasks
 
-# 6) Validation gate 1
-CONDA_BASE="$(conda info --base)"
-env -u PYTHONPATH -u LD_LIBRARY_PATH OMNI_KIT_ACCEPT_EULA=YES \
-"$CONDA_BASE/bin/conda" run -n orbitsurgical \
-python source/standalone/environments/list_envs.py
+# 5) Validation: list environments
+python source/standalone/environments/list_envs.py --headless
 
-# 7) Validation gate 2
-env -u PYTHONPATH -u LD_LIBRARY_PATH OMNI_KIT_ACCEPT_EULA=YES \
-"$CONDA_BASE/bin/conda" run -n orbitsurgical \
+# 6) Validation: training smoke test
 python source/standalone/workflows/rsl_rl/train.py \
   --task Isaac-Reach-PSM-v0 \
   --num_envs 1 \
@@ -98,13 +76,13 @@ python source/standalone/workflows/rsl_rl/train.py \
 
 Expected outcome at the end of this block:
 
-- list_envs prints the ORBIT-Surgical environment table.
+- list_envs prints the ORBIT-Surgical environment table (60 environments).
 - train.py runs one iteration and exits without traceback.
-- a run folder appears in logs/rsl_rl.
+- A run folder appears in logs/rsl_rl.
 
 ## 2) One-Time Host Prerequisites
 
-Install Miniconda:
+Install Miniconda or Anaconda:
 
 ```bash
 cd ~
@@ -113,30 +91,26 @@ bash Miniconda3-latest-Linux-x86_64.sh
 source ~/.bashrc
 ```
 
-Install prompt recommendation:
-
-- Choose yes when asked to initialize conda.
-
 ## 3) Create a Clean Python Environment
 
 ```bash
-conda create -n orbitsurgical python=3.10 -y
-conda activate orbitsurgical
+conda create -n env_isaaclab python=3.11 -y
+conda activate env_isaaclab
 python --version
 ```
 
 Expected:
 
-- Python 3.10.x
+- Python 3.11.x
 
-## 4) Install Isaac Sim with Explicit Pins
+## 4) Install Isaac Sim 5.1.0
 
 ```bash
-pip install isaacsim==4.1.0.0 --extra-index-url https://pypi.nvidia.com
+pip install isaacsim==5.1.0.0 --extra-index-url https://pypi.nvidia.com
 pip install isaacsim-rl isaacsim-replicator \
-  isaacsim-extscache-physics==4.1.0.0 \
-  isaacsim-extscache-kit==4.1.0.0 \
-  isaacsim-extscache-kit-sdk==4.1.0.0 \
+  isaacsim-extscache-physics==5.1.0.0 \
+  isaacsim-extscache-kit==5.1.0.0 \
+  isaacsim-extscache-kit-sdk==5.1.0.0 \
   --extra-index-url https://pypi.nvidia.com
 ```
 
@@ -144,49 +118,36 @@ Why explicit cache pins:
 
 - Mixed extscache versions can cause plugin/runtime mismatches.
 
-## 5) Clone and Install Pinned Isaac Lab
+## 5) Clone and Install Isaac Lab v2.3.2
 
 ```bash
 cd ~
-git clone -b orbit-surgical-compat-v1.0.0 https://github.com/esla/IsaacLab.git
-cd IsaacLab
-git checkout 38ace35f7e5e1e70b2ce5e36306e0298ff123d2d
-export IsaacLab_PATH=$PWD
-${IsaacLab_PATH}/isaaclab.sh --install
+git clone --branch v2.3.2 --depth 1 https://github.com/isaac-sim/IsaacLab.git IsaacLab-v2.3.2
+cd IsaacLab-v2.3.2
+
+# Install all Isaac Lab packages as editable
+pip install -e source/isaaclab
+pip install -e source/isaaclab_assets
+pip install -e source/isaaclab_tasks
+pip install -e source/isaaclab_rl
+pip install -e source/isaaclab_mimic
 ```
 
-Optional verification:
+Verification:
 
 ```bash
-git rev-parse HEAD
-```
-
-Expected output:
-
-- 38ace35f7e5e1e70b2ce5e36306e0298ff123d2d
-
-## 6) Repair Known Python Dependency Drift
-
-In practice, Isaac Lab install can leave RL dependencies in an incompatible state.
-
-```bash
-conda activate orbitsurgical
-pip install --upgrade --force-reinstall \
-  torch==2.2.2 torchvision==0.17.2 numpy==1.26.4 pillow==11.3.0
-pip install rsl-rl-lib==2.2.4
-pip install warp-lang==1.12.0
-pip check
+pip list | grep isaaclab
 ```
 
 Expected:
 
-- pip check reports no broken requirements.
+- isaaclab, isaaclab_assets, isaaclab_tasks, isaaclab_rl, isaaclab_mimic all installed
 
-## 7) Install ORBIT-Surgical Extensions
+## 6) Install ORBIT-Surgical Extensions
 
 ```bash
-cd /home/timo/surgicai_related/docker_folders/git_repo_ws/orbit-surgical
-conda activate orbitsurgical
+cd /path/to/orbit-surgical
+conda activate env_isaaclab
 pip install toml
 pip install --no-build-isolation -e source/extensions/orbit.surgical.ext
 pip install --no-build-isolation -e source/extensions/orbit.surgical.assets
@@ -197,41 +158,25 @@ Why no-build-isolation:
 
 - Avoids setup-time import failures for toml during editable installs.
 
-## 8) Required Runtime Wrapper
-
-Always launch Isaac scripts with this wrapper:
-
-```bash
-env -u PYTHONPATH -u LD_LIBRARY_PATH OMNI_KIT_ACCEPT_EULA=YES \
-/home/timo/miniconda3/bin/conda run -n orbitsurgical python <script> <args>
-```
-
-Why:
-
-- Prevents ROS or host shell path contamination from breaking Isaac runtime.
-
-## 9) Post-Install Validation Gates
+## 7) Post-Install Validation Gates
 
 Run these in order. Do not skip.
 
 Gate 1, environment registry:
 
 ```bash
-cd /home/timo/surgicai_related/docker_folders/git_repo_ws/orbit-surgical
-env -u PYTHONPATH -u LD_LIBRARY_PATH OMNI_KIT_ACCEPT_EULA=YES \
-/home/timo/miniconda3/bin/conda run -n orbitsurgical \
-python source/standalone/environments/list_envs.py
+cd /path/to/orbit-surgical
+conda activate env_isaaclab
+python source/standalone/environments/list_envs.py --headless
 ```
 
 Pass condition:
 
-- Output includes Available Environments in Isaac Lab and ORBIT-Surgical.
+- Output includes 60 ORBIT-Surgical environments (Isaac-Reach-PSM-v0, etc.).
 
 Gate 2, simulation smoke test:
 
 ```bash
-env -u PYTHONPATH -u LD_LIBRARY_PATH OMNI_KIT_ACCEPT_EULA=YES \
-/home/timo/miniconda3/bin/conda run -n orbitsurgical \
 python source/standalone/environments/zero_agent.py \
   --task Isaac-Reach-PSM-v0 \
   --num_envs 1 \
@@ -246,8 +191,6 @@ Pass condition:
 Gate 3, training entrypoint smoke test:
 
 ```bash
-env -u PYTHONPATH -u LD_LIBRARY_PATH OMNI_KIT_ACCEPT_EULA=YES \
-/home/timo/miniconda3/bin/conda run -n orbitsurgical \
 python source/standalone/workflows/rsl_rl/train.py \
   --task Isaac-Reach-PSM-v0 \
   --num_envs 1 \
@@ -260,21 +203,39 @@ Pass condition:
 - Run folder created under logs/rsl_rl.
 - App startup and shutdown complete without traceback.
 
-## 10) Known Non-Blocking Warnings
+## 8) Known Non-Blocking Warnings
 
 These may appear and are typically not fatal:
 
 - tensordict pytree deprecation warnings
 - kvdb lock warning when another Kit process exists
+- IOMMU enabled warning
+- omni.isaac.dynamic_control deprecation warning (safe to ignore)
 
 Treat as informational unless accompanied by traceback.
 
-## 11) Fast Recovery Checklist
+## 9) Migration Notes (from Isaac Sim 4.1.0)
+
+This branch has been migrated from Isaac Sim 4.1.0 + Isaac Lab v1.0 (omni.isaac.lab namespace)
+to Isaac Sim 5.1.0 + Isaac Lab v2.3.2 (isaaclab namespace). Key changes:
+
+- All `omni.isaac.lab` imports changed to `isaaclab`
+- All `omni.isaac.lab_tasks` imports changed to `isaaclab_tasks`
+- All `omni.isaac.lab_assets` imports changed to `isaaclab_assets`
+- RL wrapper imports moved from `isaaclab_tasks.utils.wrappers.*` to `isaaclab_rl.*`
+  - `isaaclab_tasks.utils.wrappers.rsl_rl` -> `isaaclab_rl.rsl_rl`
+  - `isaaclab_tasks.utils.wrappers.sb3` -> `isaaclab_rl.sb3`
+  - `isaaclab_tasks.utils.wrappers.rl_games` -> `isaaclab_rl.rl_games`
+  - `isaaclab_tasks.utils.wrappers.skrl` -> `isaaclab_rl.skrl`
+- `run_tests()` from `isaaclab.app` replaced with `unittest.main()`
+- Gym entry points updated from `omni.isaac.lab.envs:ManagerBasedRLEnv` to `isaaclab.envs:ManagerBasedRLEnv`
+- Setup.py classifiers updated from Isaac Sim 4.x to 5.1.0
+
+## 10) Fast Recovery Checklist
 
 If setup fails on a fresh machine:
 
-1. Verify Isaac Lab commit is the pinned hash.
-2. Re-run dependency repair block in section 6.
-3. Ensure isaacsim-extscache packages are exactly 4.1.0.0.
-4. Reinstall ORBIT extensions with no-build-isolation.
-5. Re-run validation gates in section 9.
+1. Verify Isaac Lab tag is v2.3.2 (`git describe --tags`).
+2. Ensure all isaacsim packages are exactly 5.1.0.0.
+3. Reinstall ORBIT extensions with --no-build-isolation.
+4. Re-run validation gates in section 7.

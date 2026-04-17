@@ -36,9 +36,8 @@ setup(
     packages=["orbit.surgical.tasks"],
     classifiers=[
         "Natural Language :: English",
-        "Programming Language :: Python :: 3.10",
-        "Isaac Sim :: 4.1.0",
-        "Isaac Sim :: 4.0.0",
+        "Programming Language :: Python :: 3.11",
+        "Isaac Sim :: 5.1.0",
     ],
     zip_safe=False,
 )
